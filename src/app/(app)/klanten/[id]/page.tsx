@@ -19,6 +19,8 @@ import { formatDate, formatEuro as euro, formatHours } from "@/lib/format";
 import { TimeEntryDialog } from "@/components/forms/TimeEntryDialog";
 import { createTimeEntry, updateTimeEntry, deleteTimeEntry } from "@/actions/time-entries";
 import { currentMonthStr } from "@/lib/dates";
+import { ActionItemCheck } from "@/components/meetings/ActionItemCheck";
+import { assigneeLabel } from "@/lib/meetings";
 import { MeetingRows } from "@/components/meetings/MeetingRows";
 import { DEAL_STAGE_LABEL, type DealStage } from "@/lib/labels";
 import { DepartmentDialog } from "@/components/forms/DepartmentDialog";
@@ -59,6 +61,11 @@ export default async function KlantDetailPage({
   });
   if (!company) notFound();
   const formCompanies = await getFormCompanies();
+  const waiting = await prisma.meetingActionItem.findMany({
+    where: { assignee: { in: ["CLIENT", "CONTACT"] }, done: false, meeting: { companyId: company.id, isDraft: false } },
+    include: { meeting: true, contact: true },
+    orderBy: [{ deadline: "asc" }, { position: "asc" }],
+  });
   const today = todayStr();
   const month = currentMonthStr();
   const sumHours = (list: { hours: number }[]) => list.reduce((s, e) => s + e.hours, 0);
@@ -257,6 +264,28 @@ export default async function KlantDetailPage({
           )}
         </CardBody>
       </Card>
+
+      {waiting.length > 0 ? (
+        <Card>
+          <CardHeader><CardTitle>Wacht op klant</CardTitle></CardHeader>
+          <CardBody className="py-1">
+            <ul className="divide-y divide-slate-100">
+              {waiting.map((a) => (
+                <li key={a.id} className="flex items-start gap-3 py-3 text-sm">
+                  <ActionItemCheck id={a.id} done={a.done} title={a.description} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-slate-900">{a.description}</p>
+                    <p className="text-xs text-slate-500">
+                      {assigneeLabel(a)} · {a.deadline ? `deadline ${formatDate(a.deadline)}` : "geen deadline"} ·{" "}
+                      <Link href={`/meetings/${a.meetingId}`} className="text-teal-700 hover:underline">{a.meeting.title}</Link>
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

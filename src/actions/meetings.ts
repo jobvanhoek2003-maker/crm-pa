@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { meetingSchema, type FormState, zodErrorsToFormErrors } from "@/lib/validators";
+import { resolveRate } from "@/lib/time";
+import { syncMeetingTasks } from "@/lib/meetingSync";
+import { meetingSchema, timeEntrySchema, type FormState, zodErrorsToFormErrors } from "@/lib/validators";
 
 type Parsed = ReturnType<typeof meetingSchema.parse>;
 
@@ -76,21 +78,26 @@ export async function createMeeting(_prev: FormState, formData: FormData): Promi
   const bad = await checkRelations(d);
   if (bad) return { errors: bad };
 
-  const meeting = await prisma.meeting.create({
-    data: {
-      ...meetingData(d),
-      attendees: { connect: d.attendeeIds.map((id) => ({ id })) },
-      actionItems: {
-        create: d.actionItems.map((a, i) => ({
-          description: a.description,
-          assignee: a.assignee,
-          contactId: a.assignee === "CONTACT" ? (a.contactId ?? null) : null,
-          deadline: a.deadline ?? null,
-          position: i,
-        })),
+  const meeting = await prisma.$transaction(async (tx) => {
+    const created = await tx.meeting.create({
+      data: {
+        ...meetingData(d),
+        attendees: { connect: d.attendeeIds.map((id) => ({ id })) },
+        actionItems: {
+          create: d.actionItems.map((a, i) => ({
+            description: a.description,
+            assignee: a.assignee,
+            contactId: a.assignee === "CONTACT" ? (a.contactId ?? null) : null,
+            deadline: a.deadline ?? null,
+            position: i,
+          })),
+        },
       },
-    },
+    });
+    await syncMeetingTasks(tx, created.id);
+    return created;
   });
+  revalidatePath("/taken");
   refresh(d.companyId, d.dealId, meeting.id);
   redirect(`/meetings/${meeting.id}?nieuw=1`);
 }
@@ -113,7 +120,10 @@ export async function updateMeeting(id: string, _prev: FormState, formData: Form
     // actiepunten afstemmen: bestaande (met id) bijwerken, nieuwe toevoegen, verwijderde weghalen
     const keep = new Set(d.actionItems.map((a) => a.id).filter((x): x is string => !!x));
     const mine = new Set(existing.actionItems.map((a) => a.id));
+    const removed = existing.actionItems.filter((a) => !keep.has(a.id));
+    const removedTaskIds = removed.map((a) => a.taskId).filter((x): x is string => !!x);
     await tx.meetingActionItem.deleteMany({ where: { meetingId: id, id: { notIn: [...keep] } } });
+    if (removedTaskIds.length) await tx.task.deleteMany({ where: { id: { in: removedTaskIds } } });
     for (const [i, a] of d.actionItems.entries()) {
       const data = {
         description: a.description,
@@ -125,7 +135,9 @@ export async function updateMeeting(id: string, _prev: FormState, formData: Form
       if (a.id && mine.has(a.id)) await tx.meetingActionItem.update({ where: { id: a.id }, data });
       else await tx.meetingActionItem.create({ data: { ...data, meetingId: id } });
     }
+    await syncMeetingTasks(tx, id);
   });
+  revalidatePath("/taken");
   refresh(d.companyId, d.dealId, id);
   if (existing.companyId !== d.companyId) refresh(existing.companyId, existing.dealId);
   redirect(`/meetings/${id}`);
@@ -137,4 +149,35 @@ export async function deleteMeeting(formData: FormData): Promise<void> {
   const m = await prisma.meeting.delete({ where: { id } });
   refresh(m.companyId, m.dealId);
   redirect("/meetings");
+}
+
+// Klant-actiepunt afvinken ("Wacht op klant").
+export async function toggleActionItem(id: string, done: boolean): Promise<void> {
+  const item = await prisma.meetingActionItem.update({ where: { id }, data: { done }, include: { meeting: true } });
+  refresh(item.meeting.companyId, item.meeting.dealId, item.meetingId);
+}
+
+// Uren registreren voor een meeting; bewaart de koppeling zodat de vraag niet opnieuw komt.
+export async function registerMeetingHours(meetingId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const obj: Record<string, string> = {};
+  for (const [k, v] of formData.entries()) if (typeof v === "string") obj[k] = v;
+  const parsed = timeEntrySchema.safeParse(obj);
+  if (!parsed.success) return { errors: zodErrorsToFormErrors(parsed.error) };
+  const d = parsed.data;
+  const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
+  if (!meeting) return { message: "Dit verslag bestaat niet meer." };
+  if (meeting.timeEntryId) return { message: "Voor dit verslag zijn al uren geregistreerd." };
+  const r = await resolveRate(d.companyId, d.dealId);
+  if (!r) return { errors: { companyId: "Klant niet gevonden" } };
+
+  await prisma.$transaction(async (tx) => {
+    const entry = await tx.timeEntry.create({
+      data: { date: d.date, hours: d.hours, description: d.description ?? null, rateUsed: r.rate, companyId: d.companyId, dealId: r.dealId },
+    });
+    await tx.meeting.update({ where: { id: meetingId }, data: { timeEntryId: entry.id } });
+  });
+  revalidatePath("/uren");
+  revalidatePath("/trajecten");
+  refresh(meeting.companyId, meeting.dealId, meetingId);
+  return { message: "ok" };
 }

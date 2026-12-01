@@ -2,7 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatDate } from "@/lib/format";
-import { assigneeLabel, durationMinutes, formatDuration, placeLabel } from "@/lib/meetings";
+import { assigneeLabel, durationHours, durationMinutes, formatDuration, placeLabel } from "@/lib/meetings";
+import { getFormCompanies } from "@/lib/options";
+import { storedDateStr } from "@/lib/dates";
+import { formatEuro, formatHours } from "@/lib/format";
+import { TimeEntryDialog } from "@/components/forms/TimeEntryDialog";
+import { ActionItemCheck } from "@/components/meetings/ActionItemCheck";
+import { registerMeetingHours } from "@/actions/meetings";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
@@ -12,8 +18,15 @@ import { deleteMeeting } from "@/actions/meetings";
 
 export const dynamic = "force-dynamic";
 
-export default async function MeetingDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MeetingDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ nieuw?: string }>;
+}) {
   const { id } = await params;
+  const { nieuw } = await searchParams;
   const m = await prisma.meeting.findUnique({
     where: { id },
     include: {
@@ -21,10 +34,13 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
       department: true,
       deal: true,
       attendees: { orderBy: { name: "asc" } },
-      actionItems: { include: { contact: true }, orderBy: { position: "asc" } },
+      actionItems: { include: { contact: true, task: true }, orderBy: { position: "asc" } },
+      timeEntry: true,
     },
   });
   if (!m) notFound();
+  const companies = await getFormCompanies();
+  const hours = durationHours(m.startTime, m.endTime);
 
   const place = placeLabel(m);
   const people = [...m.attendees.map((a) => a.name), ...(m.externalAttendees ? [m.externalAttendees] : [])];
@@ -123,19 +139,62 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
             <p className="py-3 text-sm text-slate-500">Geen actiepunten.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {m.actionItems.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
-                  <div>
-                    <p className={a.done ? "text-slate-400 line-through" : "font-medium text-slate-900"}>{a.description}</p>
-                    <p className="text-xs text-slate-500">{a.deadline ? `Deadline ${formatDate(a.deadline)}` : "Geen deadline"}</p>
-                  </div>
-                  <Badge tone={a.assignee === "ME" ? "accent" : "warn"}>{assigneeLabel(a)}</Badge>
-                </li>
-              ))}
+              {m.actionItems.map((a) => {
+                const mine = a.assignee === "ME";
+                const done = mine ? !!a.task?.done : a.done;
+                return (
+                  <li key={a.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+                    <div className="flex items-start gap-3">
+                      {mine ? (
+                        <span className={`mt-0.5 inline-block h-5 w-5 shrink-0 rounded border ${done ? "border-teal-700 bg-teal-700" : "border-slate-300"}`} aria-label={done ? "Taak afgerond" : "Taak open"} />
+                      ) : (
+                        <ActionItemCheck id={a.id} done={a.done} title={a.description} />
+                      )}
+                      <div>
+                        <p className={done ? "text-slate-400 line-through" : "font-medium text-slate-900"}>{a.description}</p>
+                        <p className="text-xs text-slate-500">
+                          {a.deadline ? `Deadline ${formatDate(a.deadline)}` : "Geen deadline"}
+                          {mine ? (a.task ? <> · <Link href="/taken" className="text-teal-700 hover:underline">staat in je taken</Link></> : "") : " · wacht op klant"}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge tone={mine ? "accent" : "warn"}>{assigneeLabel(a)}</Badge>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardBody>
       </Card>
+
+      {!m.isDraft ? (
+        <Card className={nieuw === "1" && !m.timeEntryId ? "border-teal-300 ring-1 ring-teal-200" : ""}>
+          <CardHeader><CardTitle>Uren</CardTitle></CardHeader>
+          <CardBody className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            {m.timeEntry ? (
+              <>
+                <p>
+                  <strong>{formatHours(m.timeEntry.hours)}</strong> geregistreerd ({formatEuro(m.timeEntry.hours * m.timeEntry.rateUsed)}).
+                </p>
+                <Link href="/uren" className="text-teal-700 hover:underline">Naar uren</Link>
+              </>
+            ) : (
+              <>
+                <p className="text-slate-600">
+                  {nieuw === "1" ? "Verslag opgeslagen. " : ""}Wil je de uren van deze meeting registreren ({formatDuration(durationMinutes(m.startTime, m.endTime))})?
+                </p>
+                <TimeEntryDialog
+                  companies={companies}
+                  action={registerMeetingHours.bind(null, m.id)}
+                  trigger={{ label: "Uren registreren", variant: nieuw === "1" ? "primary" : "secondary" }}
+                  title="Uren registreren"
+                  defaults={{ date: storedDateStr(m.date), hours: hours ?? undefined, description: m.title, companyId: m.companyId, dealId: m.dealId }}
+                />
+              </>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
 
       {m.nextMeetingDate ? (
         <Card>
