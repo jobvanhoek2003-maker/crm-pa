@@ -13,6 +13,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatEuro, formatHours } from "@/lib/format";
 import { DEAL_STAGE_LABEL, DEAL_STAGE_ORDER, type DealStage } from "@/lib/labels";
@@ -165,7 +166,11 @@ function Card({
       )}
     >
       <div {...listeners} {...attributes} className="cursor-grab touch-manipulation">
-        <p className="text-sm font-medium text-slate-900">{deal.title}</p>
+        <p className="text-sm font-medium text-slate-900">
+          <Link href={`/trajecten/${deal.id}`} className="hover:underline">
+            {deal.title}
+          </Link>
+        </p>
         <p className="text-xs text-slate-500">
           {deal.companyName}
           {deal.departmentName ? ` · ${deal.departmentName}` : ""}

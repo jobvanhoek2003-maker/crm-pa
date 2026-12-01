@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { DEAL_STAGES, type DealStage } from "@/lib/labels";
 import {
@@ -84,4 +85,6 @@ export async function deleteDeal(formData: FormData): Promise<void> {
   if (!id) return;
   const deal = await prisma.deal.delete({ where: { id } });
   refresh(deal.companyId);
+  const redirectTo = String(formData.get("redirectTo") ?? "");
+  if (redirectTo.startsWith("/") && !redirectTo.startsWith("//")) redirect(redirectTo);
 }

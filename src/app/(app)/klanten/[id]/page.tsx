@@ -106,6 +106,7 @@ export default async function KlantDetailPage({
     return (
       <li
         key={c.id}
+        id={`contact-${c.id}`}
         className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
       >
         <div className="min-w-0 text-sm">
@@ -235,7 +236,11 @@ export default async function KlantDetailPage({
               {company.deals.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <div>
-                    <p className="font-medium text-slate-900">{d.title}</p>
+                    <p className="font-medium text-slate-900">
+                      <Link href={`/trajecten/${d.id}`} className="hover:underline">
+                        {d.title}
+                      </Link>
+                    </p>
                     {d.department ? (
                       <p className="text-xs text-slate-500">{d.department.name}</p>
                     ) : null}
@@ -280,7 +285,7 @@ export default async function KlantDetailPage({
           {company.departments.map((d) => {
             const contacts = contactsByDept.get(d.id) ?? [];
             return (
-              <section key={d.id}>
+              <section key={d.id} id={`afdeling-${d.id}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
                   <div>
                     <h3 className="font-medium text-slate-900">{d.name}</h3>
@@ -420,7 +425,7 @@ export default async function KlantDetailPage({
                   </div>
                 </li>
               ) : (() => { const a = item.a; return (
-                <li key={a.id} className="border-l-2 border-slate-200 pl-4">
+                <li key={a.id} id={`notitie-${a.id}`} className="border-l-2 border-slate-200 pl-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-slate-500">
                       {formatDate(a.date)} · <Badge>{ACTIVITY_KIND_LABEL[a.kind as ActivityKind]}</Badge>
