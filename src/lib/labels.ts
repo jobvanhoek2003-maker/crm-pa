@@ -36,3 +36,32 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   MEETING: "Afspraak",
   OTHER: "Overig",
 };
+
+export const MEETING_FORMS = ["ONLINE", "ONSITE_CLIENT", "ONSITE_OWN", "PHONE"] as const;
+export type MeetingForm = (typeof MEETING_FORMS)[number];
+
+export const MEETING_FORM_LABEL: Record<MeetingForm, string> = {
+  ONLINE: "Online",
+  ONSITE_CLIENT: "Fysiek bij de klant",
+  ONSITE_OWN: "Fysiek op eigen kantoor",
+  PHONE: "Telefonisch",
+};
+
+export const MEETING_PLATFORMS = ["TEAMS", "ZOOM", "MEET", "OTHER"] as const;
+export type MeetingPlatform = (typeof MEETING_PLATFORMS)[number];
+
+export const MEETING_PLATFORM_LABEL: Record<MeetingPlatform, string> = {
+  TEAMS: "Teams",
+  ZOOM: "Zoom",
+  MEET: "Google Meet",
+  OTHER: "Overig",
+};
+
+export const ASSIGNEES = ["ME", "CLIENT", "CONTACT"] as const;
+export type Assignee = (typeof ASSIGNEES)[number];
+
+export const ASSIGNEE_LABEL: Record<Assignee, string> = {
+  ME: "Mijzelf",
+  CLIENT: "Klant",
+  CONTACT: "Contactpersoon",
+};

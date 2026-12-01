@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACTIVITY_KINDS, DEAL_STAGES } from "./labels";
+import { ACTIVITY_KINDS, ASSIGNEES, DEAL_STAGES, MEETING_FORMS, MEETING_PLATFORMS } from "./labels";
 
 // --- helpers ---
 
@@ -143,3 +143,46 @@ export function zodErrorsToFormErrors(
   }
   return out;
 }
+
+// --- meetingverslagen ---
+
+const timeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Vul een tijd in als uu:mm");
+const optionalHttpUrl = optionalString.refine((v) => !v || /^https?:\/\/\S+$/i.test(v), "Vul een link in die met https:// begint");
+
+export const actionItemSchema = z
+  .object({
+    id: z.string().optional(),
+    description: z.string().trim().min(1, "Omschrijving is verplicht"),
+    assignee: z.enum(ASSIGNEES),
+    contactId: optionalString,
+    deadline: optionalDate,
+  })
+  .refine((a) => a.assignee !== "CONTACT" || !!a.contactId, { path: ["contactId"], message: "Kies een contactpersoon" });
+
+export const meetingSchema = z
+  .object({
+    title: z.string().trim().min(1, "Titel is verplicht"),
+    date: z.preprocess((v) => {
+      const s = String(v ?? "").trim();
+      if (!s) return "missing";
+      const d = new Date(s);
+      return Number.isNaN(d.getTime()) ? "invalid" : d;
+    }, z.date({ error: "Datum is verplicht" })),
+    startTime: timeString,
+    endTime: timeString,
+    form: z.enum(MEETING_FORMS),
+    platform: z.preprocess((v) => (v === "" ? undefined : v), z.enum(MEETING_PLATFORMS).optional()),
+    meetingUrl: optionalHttpUrl,
+    location: optionalString,
+    companyId: z.string().min(1, "Klant is verplicht"),
+    departmentId: optionalString,
+    dealId: optionalString,
+    attendeeIds: z.array(z.string()).default([]),
+    externalAttendees: optionalString,
+    agenda: optionalString,
+    notes: optionalString,
+    decisions: optionalString,
+    nextMeetingDate: optionalDate,
+    actionItems: z.array(actionItemSchema).default([]),
+  })
+  .refine((m) => m.endTime > m.startTime, { path: ["endTime"], message: "Eindtijd moet na de begintijd liggen" });

@@ -8,6 +8,7 @@ import { logout } from "@/actions/auth";
 const items = [
   { href: "/", label: "Overzicht", icon: HomeIcon },
   { href: "/klanten", label: "Klanten", icon: UsersIcon },
+  { href: "/meetings", label: "Meetings", icon: MeetingIcon },
   { href: "/trajecten", label: "Trajecten", icon: BoardIcon },
   { href: "/uren", label: "Uren", icon: ClockIcon },
   { href: "/taken", label: "Taken", icon: CheckIcon },
@@ -94,6 +95,15 @@ function CheckIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 20 20" fill="none" {...props}>
       <path d="M4 10l4 4 8-9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MeetingIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" {...props}>
+      <rect x="3" y="4.5" width="14" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M3 8.5h14M7 3v3M13 3v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
