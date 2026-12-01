@@ -4,6 +4,10 @@ import { prisma } from "@/lib/db";
 import { formatEuro } from "@/lib/format";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
+import { Badge } from "@/components/ui/Badge";
+import { DealDialog } from "@/components/forms/DealDialog";
+import { createDeal } from "@/actions/deals";
+import { DEAL_STAGE_LABEL, type DealStage } from "@/lib/labels";
 import { DepartmentDialog } from "@/components/forms/DepartmentDialog";
 import { ContactDialog } from "@/components/forms/ContactDialog";
 import { createDepartment, updateDepartment, deleteDepartment } from "@/actions/departments";
@@ -33,6 +37,7 @@ export default async function KlantDetailPage({
     include: {
       departments: { orderBy: { name: "asc" } },
       contacts: { orderBy: { name: "asc" } },
+      deals: { orderBy: { createdAt: "desc" }, include: { department: true } },
     },
   });
   if (!company) notFound();
@@ -171,6 +176,41 @@ export default async function KlantDetailPage({
               </div>
             ) : null}
           </dl>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Trajecten</CardTitle>
+          <DealDialog
+            companies={[{ id: company.id, name: company.name, departments }]}
+            action={createDeal}
+            trigger={{ label: "+ Traject" }}
+            title="Nieuw traject"
+            defaults={{ companyId: company.id }}
+          />
+        </CardHeader>
+        <CardBody>
+          {company.deals.length === 0 ? (
+            <p className="text-sm text-slate-500">Nog geen trajecten.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {company.deals.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <div>
+                    <p className="font-medium text-slate-900">{d.title}</p>
+                    {d.department ? (
+                      <p className="text-xs text-slate-500">{d.department.name}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-slate-600">{formatEuro(d.value)}</span>
+                    <Badge tone="accent">{DEAL_STAGE_LABEL[d.stage as DealStage]}</Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardBody>
       </Card>
 
