@@ -18,7 +18,7 @@ Een eenvoudige CRM-webapp voor één gebruiker (een zzp-adviseur). De app volgt 
 - Mutaties (aanmaken/bewerken/verwijderen) gebeuren via **Server Actions** in `src/actions/*.ts`. Validatie via Zod-schema's in `src/lib/validators.ts` (werken client- en serverzijdig).
 - Datums en bedragen worden opgemaakt via helpers in `src/lib/format.ts` (NL-notatie).
 - Bij `TimeEntry` wordt het gehanteerde tarief als `rateUsed` opgeslagen, zodat tariefwijzigingen oude registraties niet veranderen.
-- Verwijderen van een bedrijf casht de gekoppelde afdelingen, contacten, trajecten, taken, notities en uren (zie `onDelete: Cascade` in `prisma/schema.prisma`). De UI waarschuwt daar expliciet voor.
+- Verwijderen van een bedrijf verwijdert ook de gekoppelde afdelingen, contacten, trajecten, taken, notities en uren (zie `onDelete: Cascade` in `prisma/schema.prisma`). De UI waarschuwt daar expliciet voor.
 
 ## Commands
 - `npm run dev` — start de dev-server (http://localhost:3000)

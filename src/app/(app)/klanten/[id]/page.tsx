@@ -1,0 +1,257 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { formatEuro } from "@/lib/format";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
+import { ConfirmForm } from "@/components/ui/ConfirmForm";
+import { DepartmentDialog } from "@/components/forms/DepartmentDialog";
+import { ContactDialog } from "@/components/forms/ContactDialog";
+import { createDepartment, updateDepartment, deleteDepartment } from "@/actions/departments";
+import { createContact, updateContact, deleteContact } from "@/actions/contacts";
+import { deleteCompany } from "@/actions/companies";
+
+export const dynamic = "force-dynamic";
+
+type ContactRow = {
+  id: string;
+  name: string;
+  role: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  departmentId: string | null;
+};
+
+export default async function KlantDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const company = await prisma.company.findUnique({
+    where: { id },
+    include: {
+      departments: { orderBy: { name: "asc" } },
+      contacts: { orderBy: { name: "asc" } },
+    },
+  });
+  if (!company) notFound();
+
+  const departments = company.departments.map((d) => ({ id: d.id, name: d.name }));
+  const contactsByDept = new Map<string | null, ContactRow[]>();
+  for (const c of company.contacts) {
+    const key = c.departmentId ?? null;
+    const list = contactsByDept.get(key) ?? [];
+    list.push(c);
+    contactsByDept.set(key, list);
+  }
+  const loose = contactsByDept.get(null) ?? [];
+
+  function contactDialog(c: ContactRow) {
+    return (
+      <ContactDialog
+        companyId={company!.id}
+        departments={departments}
+        action={updateContact.bind(null, c.id)}
+        trigger={{ label: "Bewerken", variant: "ghost" }}
+        title="Contactpersoon bewerken"
+        defaults={c}
+      />
+    );
+  }
+
+  function contactRow(c: ContactRow) {
+    return (
+      <li
+        key={c.id}
+        className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between"
+      >
+        <div className="min-w-0 text-sm">
+          <p className="font-medium text-slate-900">
+            {c.name}
+            {c.role ? (
+              <span className="font-normal text-slate-500"> · {c.role}</span>
+            ) : null}
+          </p>
+          <p className="flex flex-wrap gap-x-4 text-slate-600">
+            {c.email ? (
+              <a className="hover:underline" href={`mailto:${c.email}`}>
+                {c.email}
+              </a>
+            ) : null}
+            {c.phone ? (
+              <a className="hover:underline" href={`tel:${c.phone}`}>
+                {c.phone}
+              </a>
+            ) : null}
+          </p>
+          {c.notes ? (
+            <p className="mt-1 whitespace-pre-line text-xs text-slate-500">
+              {c.notes}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 gap-1">
+          {contactDialog(c)}
+          <ConfirmForm
+            action={deleteContact}
+            hidden={{ id: c.id, companyId: company!.id }}
+            message={`Contactpersoon "${c.name}" verwijderen?`}
+            variant="ghost"
+          >
+            Verwijderen
+          </ConfirmForm>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link href="/klanten" className="text-sm text-slate-500 hover:text-slate-900">
+          ← Alle klanten
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{company.name}</h1>
+          <div className="flex gap-2">
+            <Link
+              href={`/klanten/${company.id}/bewerken`}
+              className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium hover:bg-slate-50"
+            >
+              Bewerken
+            </Link>
+            <ConfirmForm
+              action={deleteCompany}
+              hidden={{ id: company.id }}
+              message={`Let op: als je "${company.name}" verwijdert, worden ook alle gekoppelde afdelingen, contactpersonen, trajecten, taken, notities en uren permanent verwijderd. Dit kan niet ongedaan worden gemaakt.\n\nWeet je het zeker?`}
+            >
+              Verwijderen
+            </ConfirmForm>
+          </div>
+        </div>
+      </div>
+
+      <Card>
+        <CardBody>
+          <dl className="grid gap-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-slate-500">Website</dt>
+              <dd>
+                {company.website ? (
+                  <a
+                    href={
+                      /^https?:\/\//i.test(company.website)
+                        ? company.website
+                        : `https://${company.website}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-teal-700 hover:underline"
+                  >
+                    {company.website}
+                  </a>
+                ) : (
+                  "—"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Standaard uurtarief</dt>
+              <dd>{formatEuro(company.defaultHourlyRate)}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-slate-500">Adres</dt>
+              <dd className="whitespace-pre-line">{company.address || "—"}</dd>
+            </div>
+            {company.notes ? (
+              <div className="sm:col-span-2">
+                <dt className="text-slate-500">Notities</dt>
+                <dd className="whitespace-pre-line">{company.notes}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Afdelingen en contactpersonen</CardTitle>
+          <div className="flex gap-2">
+            <DepartmentDialog
+              companyId={company.id}
+              action={createDepartment}
+              trigger={{ label: "+ Afdeling" }}
+              title="Nieuwe afdeling"
+            />
+            <ContactDialog
+              companyId={company.id}
+              departments={departments}
+              action={createContact}
+              trigger={{ label: "+ Contactpersoon" }}
+              title="Nieuwe contactpersoon"
+            />
+          </div>
+        </CardHeader>
+        <CardBody className="space-y-6">
+          {company.departments.length === 0 && loose.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Nog geen afdelingen of contactpersonen.
+            </p>
+          ) : null}
+
+          {company.departments.map((d) => {
+            const contacts = contactsByDept.get(d.id) ?? [];
+            return (
+              <section key={d.id}>
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                  <div>
+                    <h3 className="font-medium text-slate-900">{d.name}</h3>
+                    {d.description ? (
+                      <p className="text-sm text-slate-500">{d.description}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex gap-1">
+                    <DepartmentDialog
+                      companyId={company.id}
+                      action={updateDepartment.bind(null, d.id)}
+                      trigger={{ label: "Bewerken", variant: "ghost" }}
+                      title="Afdeling bewerken"
+                      defaults={{ name: d.name, description: d.description }}
+                    />
+                    <ConfirmForm
+                      action={deleteDepartment}
+                      hidden={{ id: d.id, companyId: company.id }}
+                      message={`Afdeling "${d.name}" verwijderen? De contactpersonen en trajecten blijven bestaan, maar horen dan bij geen afdeling.`}
+                      variant="ghost"
+                    >
+                      Verwijderen
+                    </ConfirmForm>
+                  </div>
+                </div>
+                {contacts.length === 0 ? (
+                  <p className="py-3 text-sm text-slate-400">
+                    Geen contactpersonen bij deze afdeling.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {contacts.map(contactRow)}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+
+          {loose.length > 0 ? (
+            <section>
+              <div className="border-b border-slate-200 pb-2">
+                <h3 className="font-medium text-slate-900">Zonder afdeling</h3>
+              </div>
+              <ul className="divide-y divide-slate-100">{loose.map(contactRow)}</ul>
+            </section>
+          ) : null}
+        </CardBody>
+      </Card>
+    </div>
+  );
+}
