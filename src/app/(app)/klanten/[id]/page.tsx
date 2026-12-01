@@ -7,6 +7,15 @@ import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { Badge } from "@/components/ui/Badge";
 import { DealDialog } from "@/components/forms/DealDialog";
 import { createDeal } from "@/actions/deals";
+import { ActivityDialog } from "@/components/forms/ActivityDialog";
+import { TaskDialog } from "@/components/forms/TaskDialog";
+import { TaskRow, type TaskItem } from "@/components/tasks/TaskRow";
+import { createActivity, updateActivity, deleteActivity } from "@/actions/activities";
+import { createTask } from "@/actions/tasks";
+import { getFormCompanies } from "@/lib/options";
+import { storedDateStr, todayStr } from "@/lib/dates";
+import { ACTIVITY_KIND_LABEL, type ActivityKind } from "@/lib/labels";
+import { formatDate } from "@/lib/format";
 import { DEAL_STAGE_LABEL, type DealStage } from "@/lib/labels";
 import { DepartmentDialog } from "@/components/forms/DepartmentDialog";
 import { ContactDialog } from "@/components/forms/ContactDialog";
@@ -38,9 +47,25 @@ export default async function KlantDetailPage({
       departments: { orderBy: { name: "asc" } },
       contacts: { orderBy: { name: "asc" } },
       deals: { orderBy: { createdAt: "desc" }, include: { department: true } },
+      tasks: { include: { contact: true, deal: true }, orderBy: [{ done: "asc" }, { deadline: "asc" }] },
+      activities: { include: { contact: true, deal: true, department: true }, orderBy: { date: "desc" } },
     },
   });
   if (!company) notFound();
+  const formCompanies = await getFormCompanies();
+  const today = todayStr();
+  const taskItems: TaskItem[] = company.tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    done: t.done,
+    deadline: storedDateStr(t.deadline),
+    companyId: t.companyId,
+    companyName: null,
+    contactId: t.contactId,
+    contactName: t.contact?.name ?? null,
+    dealId: t.dealId,
+    dealTitle: t.deal?.title ?? null,
+  }));
 
   const departments = company.departments.map((d) => ({ id: d.id, name: d.name }));
   const contactsByDept = new Map<string | null, ContactRow[]>();
@@ -290,6 +315,82 @@ export default async function KlantDetailPage({
               <ul className="divide-y divide-slate-100">{loose.map(contactRow)}</ul>
             </section>
           ) : null}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Opvolgacties</CardTitle>
+          <TaskDialog
+            companies={formCompanies}
+            action={createTask}
+            trigger={{ label: "+ Taak" }}
+            title="Nieuwe taak"
+            defaults={{ companyId: company.id }}
+          />
+        </CardHeader>
+        <CardBody className="py-1">
+          {taskItems.length === 0 ? (
+            <p className="py-3 text-sm text-slate-500">Nog geen taken.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {taskItems.map((t) => (
+                <TaskRow key={t.id} task={t} companies={formCompanies} overdue={!t.done && !!t.deadline && t.deadline < today} />
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tijdlijn</CardTitle>
+          <ActivityDialog
+            companies={formCompanies}
+            action={createActivity}
+            trigger={{ label: "+ Notitie" }}
+            title="Nieuwe notitie"
+            defaults={{ companyId: company.id }}
+          />
+        </CardHeader>
+        <CardBody>
+          {company.activities.length === 0 ? (
+            <p className="text-sm text-slate-500">Nog geen notities.</p>
+          ) : (
+            <ul className="space-y-4">
+              {company.activities.map((a) => (
+                <li key={a.id} className="border-l-2 border-slate-200 pl-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">
+                      {formatDate(a.date)} · <Badge>{ACTIVITY_KIND_LABEL[a.kind as ActivityKind]}</Badge>
+                      {[a.department?.name, a.contact?.name, a.deal?.title].filter(Boolean).map((x) => ` · ${x}`)}
+                    </p>
+                    <div className="flex gap-1">
+                      <ActivityDialog
+                        companies={formCompanies}
+                        action={updateActivity.bind(null, a.id)}
+                        trigger={{ label: "Bewerken", variant: "ghost" }}
+                        title="Notitie bewerken"
+                        defaults={{
+                          date: storedDateStr(a.date),
+                          kind: a.kind,
+                          text: a.text,
+                          companyId: a.companyId,
+                          departmentId: a.departmentId,
+                          contactId: a.contactId,
+                          dealId: a.dealId,
+                        }}
+                      />
+                      <ConfirmForm action={deleteActivity} hidden={{ id: a.id }} message="Deze notitie verwijderen?" variant="ghost">
+                        Verwijderen
+                      </ConfirmForm>
+                    </div>
+                  </div>
+                  <p className="mt-1 whitespace-pre-line text-sm text-slate-800">{a.text}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardBody>
       </Card>
     </div>
