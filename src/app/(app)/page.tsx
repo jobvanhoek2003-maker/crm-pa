@@ -80,6 +80,12 @@ export default async function Dashboard() {
         ) : null}
         <TaskDialog companies={companies} action={createTask} trigger={{ label: "+ Taak", variant: "primary" }} title="Nieuwe taak" />
         <Link
+          href="/meetings/nieuw"
+          className="inline-flex h-8 items-center rounded-md bg-[color:var(--accent)] px-3 text-sm font-medium text-white hover:bg-teal-800"
+        >
+          + Meetingverslag
+        </Link>
+        <Link
           href="/klanten/nieuw"
           className="inline-flex h-8 items-center rounded-md bg-[color:var(--accent)] px-3 text-sm font-medium text-white hover:bg-teal-800"
         >

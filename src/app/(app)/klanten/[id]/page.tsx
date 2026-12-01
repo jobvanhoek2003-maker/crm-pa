@@ -19,6 +19,7 @@ import { formatDate, formatEuro as euro, formatHours } from "@/lib/format";
 import { TimeEntryDialog } from "@/components/forms/TimeEntryDialog";
 import { createTimeEntry, updateTimeEntry, deleteTimeEntry } from "@/actions/time-entries";
 import { currentMonthStr } from "@/lib/dates";
+import { MeetingRows } from "@/components/meetings/MeetingRows";
 import { DEAL_STAGE_LABEL, type DealStage } from "@/lib/labels";
 import { DepartmentDialog } from "@/components/forms/DepartmentDialog";
 import { ContactDialog } from "@/components/forms/ContactDialog";
@@ -52,6 +53,7 @@ export default async function KlantDetailPage({
       deals: { orderBy: { createdAt: "desc" }, include: { department: true } },
       tasks: { include: { contact: true, deal: true }, orderBy: [{ done: "asc" }, { deadline: "asc" }] },
       timeEntries: { include: { deal: true }, orderBy: { date: "desc" } },
+      meetings: { orderBy: [{ date: "desc" }, { startTime: "desc" }] },
       activities: { include: { contact: true, deal: true, department: true }, orderBy: { date: "desc" } },
     },
   });
@@ -253,6 +255,21 @@ export default async function KlantDetailPage({
               ))}
             </ul>
           )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Meetings</CardTitle>
+          <Link
+            href={`/meetings/nieuw?companyId=${company.id}`}
+            className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium hover:bg-slate-50"
+          >
+            + Meetingverslag
+          </Link>
+        </CardHeader>
+        <CardBody className="py-1">
+          <MeetingRows meetings={company.meetings} empty="Nog geen meetingverslagen voor deze klant." />
         </CardBody>
       </Card>
 

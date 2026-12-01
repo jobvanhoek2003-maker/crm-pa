@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { ConfirmForm } from "@/components/ui/ConfirmForm";
 import { DealDialog } from "@/components/forms/DealDialog";
 import { TimeEntryDialog } from "@/components/forms/TimeEntryDialog";
+import { MeetingRows } from "@/components/meetings/MeetingRows";
 import { TaskRow, type TaskItem } from "@/components/tasks/TaskRow";
 import { deleteDeal, updateDeal } from "@/actions/deals";
 import { createTimeEntry } from "@/actions/time-entries";
@@ -24,6 +25,7 @@ export default async function TrajectDetailPage({ params }: { params: Promise<{ 
       company: true,
       department: true,
       timeEntries: { orderBy: { date: "desc" } },
+      meetings: { orderBy: [{ date: "desc" }, { startTime: "desc" }] },
       activities: { orderBy: { date: "desc" } },
       tasks: { include: { contact: true }, orderBy: [{ done: "asc" }, { deadline: "asc" }] },
     },
@@ -118,6 +120,21 @@ export default async function TrajectDetailPage({ params }: { params: Promise<{ 
               </div>
             ) : null}
           </dl>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Meetings</CardTitle>
+          <Link
+            href={`/meetings/nieuw?companyId=${deal.companyId}&dealId=${deal.id}`}
+            className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium hover:bg-slate-50"
+          >
+            + Meetingverslag
+          </Link>
+        </CardHeader>
+        <CardBody className="py-1">
+          <MeetingRows meetings={deal.meetings} empty="Nog geen meetingverslagen voor dit traject." />
         </CardBody>
       </Card>
 

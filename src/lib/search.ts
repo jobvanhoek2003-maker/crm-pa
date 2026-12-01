@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { formatDate } from "@/lib/format";
 import { ACTIVITY_KIND_LABEL, DEAL_STAGE_LABEL, type ActivityKind, type DealStage } from "@/lib/labels";
 
 export type SearchItem = { id: string; title: string; subtitle: string; href: string };
@@ -19,7 +20,7 @@ export async function searchAll(raw: string): Promise<SearchGroup[]> {
   const q = raw.trim();
   if (q.length < 2) return [];
 
-  const [companies, departments, contacts, deals, notes] = await Promise.all([
+  const [companies, departments, contacts, deals, notes, meetings] = await Promise.all([
     prisma.company.findMany({
       where: { OR: [{ name: has(q) }, { website: has(q) }, { address: has(q) }, { notes: has(q) }] },
       orderBy: { name: "asc" },
@@ -45,6 +46,12 @@ export async function searchAll(raw: string): Promise<SearchGroup[]> {
     }),
     prisma.activity.findMany({
       where: { text: has(q) },
+      include: { company: true },
+      orderBy: { date: "desc" },
+      take: LIMIT,
+    }),
+    prisma.meeting.findMany({
+      where: { OR: [{ title: has(q) }, { agenda: has(q) }, { notes: has(q) }, { decisions: has(q) }, { externalAttendees: has(q) }] },
       include: { company: true },
       orderBy: { date: "desc" },
       take: LIMIT,
@@ -100,6 +107,16 @@ export async function searchAll(raw: string): Promise<SearchGroup[]> {
         title: snippet(n.text, q),
         subtitle: `${n.company.name} · ${ACTIVITY_KIND_LABEL[n.kind as ActivityKind] ?? n.kind}`,
         href: `/klanten/${n.companyId}#notitie-${n.id}`,
+      })),
+    },
+    {
+      kind: "meeting",
+      label: "Meetings",
+      items: meetings.map((m) => ({
+        id: m.id,
+        title: m.title,
+        subtitle: `${m.company.name} · ${formatDate(m.date)}`,
+        href: `/meetings/${m.id}`,
       })),
     },
   ];
