@@ -60,7 +60,7 @@ Dat haalt alleen de demo-klanten weg (met alles wat eraan hangt). Je eigen gegev
 
 ## Inlog en wachtwoord
 
-- Er is één gebruiker. Het wachtwoord wijzig je door `SEED_PASSWORD` in `.env` aan te passen en `npm run db:seed` te draaien (dit overschrijft ook de demodata, dus doe dit liever vóór je echte gegevens invoert, of draai daarna niets anders).
+- Er is één gebruiker. Het wachtwoord wijzig je door `SEED_PASSWORD` in `.env` aan te passen (minstens 12 tekens) en `npm run db:set-password` te draaien. Dit raakt je gegevens niet.
 - Na 5 foute pogingen is inloggen 15 minuten geblokkeerd.
 - Voordat de app online komt: zet in `.env` een eigen, lang `SESSION_SECRET` (maak er een met `openssl rand -base64 48`) en kies een sterk wachtwoord. Zolang `SESSION_SECRET` nog de voorbeeldwaarde heeft, weigert de productieversie te starten.
 
@@ -81,7 +81,7 @@ De gegevens staan in je PostgreSQL-database (bijv. bij Neon). Neon bewaart autom
    - `DATABASE_URL`: de connection string van je database
    - `SESSION_SECRET`: een eigen lang geheim (`openssl rand -base64 48`)
 4. Klik **Deploy**. Je krijgt een adres als `https://crm-pa.vercel.app`.
-5. Log in met het e-mailadres en wachtwoord uit `SEED_EMAIL`/`SEED_PASSWORD`. Kies voor online gebruik een sterk wachtwoord (pas het aan in `.env` en draai `npm run db:seed` opnieuw vóór je echte gegevens invoert).
+5. Log in met het e-mailadres en wachtwoord uit `SEED_EMAIL`/`SEED_PASSWORD`. Kies voor online gebruik een sterk wachtwoord (pas het aan in `.env` en draai `npm run db:set-password`).
 
 Let op: de rem op foute inlogpogingen werkt per serverinstantie en is online dus een lichte bescherming. Gebruik daarom een sterk wachtwoord.
 

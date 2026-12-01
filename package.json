@@ -12,7 +12,8 @@
     "db:reset": "prisma migrate reset",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "db:clear-demo": "tsx prisma/clear-demo.ts"
+    "db:clear-demo": "tsx prisma/clear-demo.ts",
+    "db:set-password": "tsx prisma/set-password.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
