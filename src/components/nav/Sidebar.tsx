@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { logout } from "@/actions/auth";
 
 const items = [
   { href: "/", label: "Overzicht", icon: HomeIcon },
@@ -45,6 +46,14 @@ export function Sidebar() {
           );
         })}
       </nav>
+      <form action={logout} className="px-3 pb-3 md:mt-auto md:pb-4">
+        <button
+          type="submit"
+          className="w-full rounded-md px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+        >
+          Uitloggen
+        </button>
+      </form>
     </aside>
   );
 }
