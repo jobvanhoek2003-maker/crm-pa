@@ -15,7 +15,10 @@ import { createTask } from "@/actions/tasks";
 import { getFormCompanies } from "@/lib/options";
 import { storedDateStr, todayStr } from "@/lib/dates";
 import { ACTIVITY_KIND_LABEL, type ActivityKind } from "@/lib/labels";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatEuro as euro, formatHours } from "@/lib/format";
+import { TimeEntryDialog } from "@/components/forms/TimeEntryDialog";
+import { createTimeEntry, updateTimeEntry, deleteTimeEntry } from "@/actions/time-entries";
+import { currentMonthStr } from "@/lib/dates";
 import { DEAL_STAGE_LABEL, type DealStage } from "@/lib/labels";
 import { DepartmentDialog } from "@/components/forms/DepartmentDialog";
 import { ContactDialog } from "@/components/forms/ContactDialog";
@@ -48,12 +51,21 @@ export default async function KlantDetailPage({
       contacts: { orderBy: { name: "asc" } },
       deals: { orderBy: { createdAt: "desc" }, include: { department: true } },
       tasks: { include: { contact: true, deal: true }, orderBy: [{ done: "asc" }, { deadline: "asc" }] },
+      timeEntries: { include: { deal: true }, orderBy: { date: "desc" } },
       activities: { include: { contact: true, deal: true, department: true }, orderBy: { date: "desc" } },
     },
   });
   if (!company) notFound();
   const formCompanies = await getFormCompanies();
   const today = todayStr();
+  const month = currentMonthStr();
+  const sumHours = (list: { hours: number }[]) => list.reduce((s, e) => s + e.hours, 0);
+  const sumAmount = (list: { hours: number; rateUsed: number }[]) => list.reduce((s, e) => s + e.hours * e.rateUsed, 0);
+  const monthEntries = company.timeEntries.filter((e) => storedDateStr(e.date)?.startsWith(month));
+  const timeline = [
+    ...company.activities.map((a) => ({ type: "activity" as const, date: a.date, a })),
+    ...company.timeEntries.map((e) => ({ type: "time" as const, date: e.date, e })),
+  ].sort((x, y) => y.date.getTime() - x.date.getTime());
   const taskItems: TaskItem[] = company.tasks.map((t) => ({
     id: t.id,
     title: t.title,
@@ -345,6 +357,7 @@ export default async function KlantDetailPage({
       <Card>
         <CardHeader>
           <CardTitle>Tijdlijn</CardTitle>
+          <div className="flex gap-2">
           <ActivityDialog
             companies={formCompanies}
             action={createActivity}
@@ -352,13 +365,61 @@ export default async function KlantDetailPage({
             title="Nieuwe notitie"
             defaults={{ companyId: company.id }}
           />
+          <TimeEntryDialog
+            companies={formCompanies}
+            action={createTimeEntry}
+            trigger={{ label: "+ Uren" }}
+            title="Uren registreren"
+            defaults={{ companyId: company.id }}
+          />
+          </div>
         </CardHeader>
         <CardBody>
-          {company.activities.length === 0 ? (
-            <p className="text-sm text-slate-500">Nog geen notities.</p>
+          <div className="mb-4 flex flex-wrap gap-x-10 gap-y-1 text-sm">
+            <p>
+              <span className="text-slate-500">Uren totaal: </span>
+              <strong>{formatHours(sumHours(company.timeEntries))}</strong> ({euro(sumAmount(company.timeEntries))})
+            </p>
+            <p>
+              <span className="text-slate-500">Deze maand: </span>
+              <strong>{formatHours(sumHours(monthEntries))}</strong> ({euro(sumAmount(monthEntries))})
+            </p>
+          </div>
+          {timeline.length === 0 ? (
+            <p className="text-sm text-slate-500">Nog geen notities of uren.</p>
           ) : (
             <ul className="space-y-4">
-              {company.activities.map((a) => (
+              {timeline.map((item) => item.type === "time" ? (
+                <li key={item.e.id} className="border-l-2 border-teal-300 pl-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-slate-800">
+                      <span className="text-xs text-slate-500">{formatDate(item.e.date)} · </span>
+                      <Badge tone="accent">Uren</Badge>{" "}
+                      <strong>{formatHours(item.e.hours)}</strong> ({euro(item.e.hours * item.e.rateUsed)})
+                      {item.e.deal ? <span className="text-slate-500"> · {item.e.deal.title}</span> : null}
+                      {item.e.description ? <span className="text-slate-600"> — {item.e.description}</span> : null}
+                    </p>
+                    <div className="flex gap-1">
+                      <TimeEntryDialog
+                        companies={formCompanies}
+                        action={updateTimeEntry.bind(null, item.e.id)}
+                        trigger={{ label: "Bewerken", variant: "ghost" }}
+                        title="Uren bewerken"
+                        defaults={{
+                          date: storedDateStr(item.e.date),
+                          hours: item.e.hours,
+                          description: item.e.description,
+                          companyId: item.e.companyId,
+                          dealId: item.e.dealId,
+                        }}
+                      />
+                      <ConfirmForm action={deleteTimeEntry} hidden={{ id: item.e.id }} message="Deze urenregistratie verwijderen?" variant="ghost">
+                        Verwijderen
+                      </ConfirmForm>
+                    </div>
+                  </div>
+                </li>
+              ) : (() => { const a = item.a; return (
                 <li key={a.id} className="border-l-2 border-slate-200 pl-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-slate-500">
@@ -388,7 +449,7 @@ export default async function KlantDetailPage({
                   </div>
                   <p className="mt-1 whitespace-pre-line text-sm text-slate-800">{a.text}</p>
                 </li>
-              ))}
+              ); })())}
             </ul>
           )}
         </CardBody>
