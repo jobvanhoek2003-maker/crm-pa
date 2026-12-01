@@ -123,7 +123,7 @@ function Column({
     <section
       ref={setNodeRef}
       className={cn(
-        "w-72 shrink-0 rounded-lg border bg-slate-100/60 p-3",
+        "min-w-52 flex-1 rounded-lg border bg-slate-100/60 p-3",
         isOver ? "border-teal-500 bg-teal-50" : "border-slate-200"
       )}
     >

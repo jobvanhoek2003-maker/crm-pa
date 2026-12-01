@@ -27,7 +27,7 @@ Een eenvoudige CRM-webapp voor één gebruiker (een zzp-adviseur). De app volgt 
 - `npm run db:reset` — leeg de database en seed opnieuw (vraagt bevestiging)
 - `npm run db:seed` — alleen seed draaien
 - `npm run db:studio` — Prisma Studio om data in te zien
-- `npm run db:clear-demo` — verwijder rijen die beginnen met "[DEMO]"
+- `npm run db:clear-demo` — verwijder demo-klanten (naam begint met "[DEMO]") incl. alles wat eraan hangt
 - `npm run lint`
 
 ## Structuur
