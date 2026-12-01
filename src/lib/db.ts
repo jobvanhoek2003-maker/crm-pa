@@ -3,9 +3,13 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 // Prisma 7 vereist een driver-adapter. De PostgreSQL-URL komt uit .env (DATABASE_URL).
 function makeClient() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("DATABASE_URL ontbreekt (zie .env.example).");
+  // Tolerant voor een per ongeluk meegekopieerde "DATABASE_URL=", aanhalingstekens of spaties.
+  const connectionString = (process.env.DATABASE_URL ?? "")
+    .trim()
+    .replace(/^DATABASE_URL=/, "")
+    .replace(/^["']|["']$/g, "");
+  if (!/^postgres(ql)?:\/\/[^/]+@[^/]+\//.test(connectionString)) {
+    throw new Error("DATABASE_URL ontbreekt of is ongeldig (moet beginnen met postgresql://, zie .env.example).");
   }
   return new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
