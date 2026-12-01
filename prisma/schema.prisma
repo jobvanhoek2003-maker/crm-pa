@@ -1,0 +1,136 @@
+// CRM voor pa - databaseschema
+// SQLite voor lokaal gebruik. Alle types zijn bewust gekozen zodat
+// overzetten naar PostgreSQL alleen een wijziging van `provider`
+// vereist (string-kolommen voor "enums", Float voor bedragen).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Company {
+  id                String   @id @default(cuid())
+  name              String
+  website           String?
+  address           String?
+  defaultHourlyRate Float    @default(0)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  departments Department[]
+  contacts    Contact[]
+  deals       Deal[]
+  tasks       Task[]
+  activities  Activity[]
+  timeEntries TimeEntry[]
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  contacts   Contact[]
+  deals      Deal[]
+  activities Activity[]
+}
+
+model Contact {
+  id           String      @id @default(cuid())
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  name         String
+  role         String?
+  email        String?
+  phone        String?
+  notes        String?
+  createdAt    DateTime    @default(now())
+
+  tasks      Task[]
+  activities Activity[]
+}
+
+// stage: LEAD | QUOTE | ACTIVE | WON | LOST (als string opgeslagen vanwege SQLite)
+model Deal {
+  id           String      @id @default(cuid())
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  title        String
+  stage        String      @default("LEAD")
+  value        Float?
+  hourlyRate   Float?
+  startDate    DateTime?
+  endDate      DateTime?
+  description  String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  tasks       Task[]
+  activities  Activity[]
+  timeEntries TimeEntry[]
+}
+
+model Task {
+  id        String    @id @default(cuid())
+  title     String
+  deadline  DateTime?
+  done      Boolean   @default(false)
+  companyId String?
+  company   Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId String?
+  contact   Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  dealId    String?
+  deal      Deal?     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+}
+
+// kind: CALL | PHONE | EMAIL | MEETING | OTHER
+// "Activity" in code = "Notitie/contactmoment" in de UI.
+model Activity {
+  id           String      @id @default(cuid())
+  date         DateTime    @default(now())
+  kind         String      @default("CALL")
+  text         String
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  contactId    String?
+  contact      Contact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  dealId       String?
+  deal         Deal?       @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+}
+
+// rateUsed = snapshot van het tarief op het moment van invoer,
+// zodat oude regels stabiel blijven als tarieven later wijzigen.
+model TimeEntry {
+  id          String   @id @default(cuid())
+  date        DateTime
+  hours       Float
+  description String?
+  rateUsed    Float
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  dealId      String?
+  deal        Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+}
