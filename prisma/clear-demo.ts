@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 // Verwijdert de demodata uit het seed-script: alle klanten waarvan de naam met
 // "[DEMO]" begint, inclusief afdelingen, contactpersonen, trajecten, taken,
@@ -9,7 +9,7 @@ import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 
 async function main() {
   const prisma = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL ?? "file:./dev.db" }),
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
   });
 
   try {

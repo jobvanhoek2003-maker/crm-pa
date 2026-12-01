@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 
 // Seed-script (`npm run db:seed`): maakt de inlog-gebruiker aan en vult de app
@@ -20,7 +20,7 @@ function day(n: number): Date {
 
 async function main() {
   const prisma = new PrismaClient({
-    adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL ?? "file:./dev.db" }),
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
   });
 
   try {

@@ -1,14 +1,13 @@
-// CRM voor pa - databaseschema
-// SQLite voor lokaal gebruik. Alle types zijn bewust gekozen zodat
-// overzetten naar PostgreSQL alleen een wijziging van `provider`
-// vereist (string-kolommen voor "enums", Float voor bedragen).
+// CRM voor pa - databaseschema (PostgreSQL)
+// Fases en soorten staan als tekst in de database; de toegestane waarden
+// worden in de app gecontroleerd (zie src/lib/labels.ts).
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {
@@ -66,7 +65,7 @@ model Contact {
   activities Activity[]
 }
 
-// stage: LEAD | QUOTE | ACTIVE | WON | LOST (als string opgeslagen vanwege SQLite)
+// stage: LEAD | QUOTE | ACTIVE | WON | LOST (als tekst opgeslagen)
 model Deal {
   id           String      @id @default(cuid())
   companyId    String

@@ -38,5 +38,5 @@ Een eenvoudige CRM-webapp voor één gebruiker (een zzp-adviseur). De app volgt 
 - `src/components/` — UI, forms, kanban, zijbalk, quick actions
 - `src/lib/` — `db.ts` (Prisma client singleton), `auth.ts`, `format.ts`, `labels.ts`, `validators.ts`, `csv.ts`
 
-## Later naar PostgreSQL
-Wijzig in `prisma/schema.prisma` de `provider` naar `postgresql`, en zet `DATABASE_URL` in `.env` op de Postgres-URL. `prisma.config.ts` hoeft niet aangepast (leest dezelfde env var). Draai `npm run db:migrate deploy` in de doelomgeving.
+## Database
+PostgreSQL (Neon/Vercel). `DATABASE_URL` staat in `.env`; `prisma.config.ts` en `src/lib/db.ts` gebruiken `@prisma/adapter-pg`. Migraties staan in `prisma/migrations`; lokaal/online toepassen met `npx prisma migrate deploy`.

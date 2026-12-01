@@ -5,6 +5,7 @@ Een eenvoudige CRM-webapp voor een zzp-adviseur: klanten met afdelingen en conta
 ## Vereisten
 
 - [Node.js](https://nodejs.org) 22 of nieuwer (de LTS-versie is prima)
+- Een PostgreSQL-database. De makkelijkste manier is een gratis database bij [Neon](https://neon.tech): maak een project aan en kopieer de *connection string*.
 
 ## Eerste keer starten
 
@@ -12,8 +13,8 @@ Open een terminal in deze map en voer uit:
 
 ```bash
 npm install
-cp .env.example .env
-npx prisma migrate dev
+cp .env.example .env   # vul daarna DATABASE_URL in (zie hierboven)
+npx prisma migrate deploy
 npm run db:seed
 npm run dev
 ```
@@ -24,6 +25,8 @@ Open daarna http://localhost:3000 in de browser en log in met:
 - Wachtwoord: `demo1234`
 
 (Deze gegevens staan in `.env` onder `SEED_EMAIL` en `SEED_PASSWORD`.)
+
+Lokaal en online gebruiken dezelfde soort database. Gebruik je dezelfde `DATABASE_URL` voor beide, dan zie je op beide plekken dezelfde gegevens.
 
 ## Elke volgende keer
 
@@ -51,7 +54,7 @@ Dat haalt alleen de demo-klanten weg (met alles wat eraan hangt). Je eigen gegev
 | --- | --- |
 | `npm run dev` | Start de app (http://localhost:3000) |
 | `npm run db:studio` | Opent een scherm om de database direct in te zien |
-| `npm run db:migrate` | Past de database aan na een wijziging in `prisma/schema.prisma` |
+| `npm run db:migrate` | Maakt en past een migratie toe na een wijziging in `prisma/schema.prisma` |
 | `npm run db:reset` | Wist **alle** gegevens en begint opnieuw (vraagt bevestiging) |
 | `npm run build` en `npm start` | Productieversie draaien |
 
@@ -63,18 +66,24 @@ Dat haalt alleen de demo-klanten weg (met alles wat eraan hangt). Je eigen gegev
 
 ## Back-up en privacy
 
-De gegevens staan in één bestand: `dev.db` in deze map. Kopieer dat bestand regelmatig naar een veilige plek (stop de app eerst voor een betrouwbare kopie). Het bevat klantgegevens, dus bewaar het niet ergens openbaar en deel `.env` nooit.
+De gegevens staan in je PostgreSQL-database (bijv. bij Neon). Neon bewaart automatisch een herstelgeschiedenis, maar maak ook zelf af en toe een back-up (in Neon of met `pg_dump`). De gegevens bevatten klantinformatie: deel `.env` en de `DATABASE_URL` nooit.
 
-## Later online zetten (PostgreSQL)
+## Online zetten (Vercel)
 
-De app draait nu op SQLite. Voor online hosting (bijvoorbeeld Vercel met een PostgreSQL-database):
+1. Zorg dat de code op GitHub staat en dat je een database hebt (zie Vereisten). Draai eenmalig vanaf je eigen computer, met de `DATABASE_URL` van die database in `.env`:
+   ```bash
+   npx prisma migrate deploy
+   npm run db:seed
+   ```
+   (`db:seed` maakt de inlog aan en ook demodata; verwijder die met `npm run db:clear-demo`.)
+2. Maak een account op [vercel.com](https://vercel.com) en kies **Add New → Project**. Importeer de GitHub-repo `crm-pa`.
+3. Zet bij **Environment Variables**:
+   - `DATABASE_URL`: de connection string van je database
+   - `SESSION_SECRET`: een eigen lang geheim (`openssl rand -base64 48`)
+4. Klik **Deploy**. Je krijgt een adres als `https://crm-pa.vercel.app`.
+5. Log in met het e-mailadres en wachtwoord uit `SEED_EMAIL`/`SEED_PASSWORD`. Kies voor online gebruik een sterk wachtwoord (pas het aan in `.env` en draai `npm run db:seed` opnieuw vóór je echte gegevens invoert).
 
-1. Zet in `prisma/schema.prisma` bij `datasource db` de `provider` op `"postgresql"`.
-2. Zet in `.env` `DATABASE_URL` op de PostgreSQL-URL van je host.
-3. Vervang in `src/lib/db.ts` en in de scripts in `prisma/` de SQLite-adapter (`@prisma/adapter-better-sqlite3`) door de PostgreSQL-adapter (`@prisma/adapter-pg`).
-4. Maak de database aan met `npx prisma migrate deploy` (verwijder eerst de oude SQLite-migratiemap `prisma/migrations` en maak met `npx prisma migrate dev --name init` een nieuwe).
-
-Vraag dit bij voorkeur pas aan Claude Code als alles lokaal goed werkt; die kan het voor je uitvoeren en testen.
+Let op: de rem op foute inlogpogingen werkt per serverinstantie en is online dus een lichte bescherming. Gebruik daarom een sterk wachtwoord.
 
 ## Opbouw (voor als je zelf iets wilt toevoegen)
 
