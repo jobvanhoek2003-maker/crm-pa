@@ -62,7 +62,7 @@ Dat haalt alleen de demo-klanten weg (met alles wat eraan hangt). Je eigen gegev
 
 - Er is één gebruiker. Het wachtwoord wijzig je door `SEED_PASSWORD` in `.env` aan te passen (minstens 12 tekens) en `npm run db:set-password` te draaien. Dit raakt je gegevens niet.
 - Na 5 foute pogingen is inloggen 15 minuten geblokkeerd.
-- Voordat de app online komt: zet in `.env` een eigen, lang `SESSION_SECRET` (maak er een met `openssl rand -base64 48`) en kies een sterk wachtwoord. Zolang `SESSION_SECRET` nog de voorbeeldwaarde heeft, weigert de productieversie te starten.
+- Voordat de app online komt: zet in `.env` een eigen, lang `SESSION_SECRET` (maak er een met `openssl rand -base64 48`) en kies een sterk wachtwoord. Is `SESSION_SECRET` online niet of niet goed ingesteld, dan leidt de app zelf een geheim af van `DATABASE_URL`. Dat is veilig genoeg, maar een eigen `SESSION_SECRET` blijft de nette keuze.
 
 ## Back-up en privacy
 
