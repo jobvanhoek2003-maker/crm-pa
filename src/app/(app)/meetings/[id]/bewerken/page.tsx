@@ -23,7 +23,9 @@ export default async function MeetingBewerkenPage({ params }: { params: Promise<
         companies={companies}
         action={updateMeeting.bind(null, m.id)}
         cancelHref={`/meetings/${m.id}`}
-        submitLabel="Wijzigingen opslaan"
+        submitLabel={m.isDraft ? "Verslag opslaan" : "Wijzigingen opslaan"}
+        autosave={m.isDraft}
+        draftId={m.isDraft ? m.id : undefined}
         defaults={{
           title: m.title,
           date: storedDateStr(m.date) ?? "",

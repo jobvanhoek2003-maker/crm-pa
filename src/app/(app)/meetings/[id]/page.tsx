@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatDate } from "@/lib/format";
-import { assigneeLabel, durationHours, durationMinutes, formatDuration, placeLabel } from "@/lib/meetings";
+import { assigneeLabel, buildSummary, durationHours, durationMinutes, formatDuration, placeLabel } from "@/lib/meetings";
 import { getFormCompanies } from "@/lib/options";
 import { storedDateStr } from "@/lib/dates";
 import { formatEuro, formatHours } from "@/lib/format";
 import { TimeEntryDialog } from "@/components/forms/TimeEntryDialog";
+import { CopySummaryButton } from "@/components/meetings/CopySummaryButton";
 import { ActionItemCheck } from "@/components/meetings/ActionItemCheck";
 import { registerMeetingHours } from "@/actions/meetings";
 import { Badge } from "@/components/ui/Badge";
@@ -41,6 +42,7 @@ export default async function MeetingDetailPage({
   if (!m) notFound();
   const companies = await getFormCompanies();
   const hours = durationHours(m.startTime, m.endTime);
+  const summary = buildSummary(m);
 
   const place = placeLabel(m);
   const people = [...m.attendees.map((a) => a.name), ...(m.externalAttendees ? [m.externalAttendees] : [])];
@@ -112,6 +114,22 @@ export default async function MeetingDetailPage({
           </dl>
         </CardBody>
       </Card>
+
+      {!m.isDraft ? (
+        <Card>
+          <CardBody className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">Een nette tekst met onderwerp, aanwezigen, besluiten en actiepunten om in een e-mail naar de klant te plakken.</p>
+            <CopySummaryButton text={summary} />
+          </CardBody>
+        </Card>
+      ) : (
+        <Card className="border-amber-200 bg-amber-50">
+          <CardBody className="flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900">
+            <p>Dit verslag is nog een concept. Open het om verder te schrijven en op te slaan.</p>
+            <Link href={`/meetings/${m.id}/bewerken`} className="inline-flex h-8 items-center rounded-md bg-amber-600 px-3 text-sm font-medium text-white hover:bg-amber-700">Verder invullen</Link>
+          </CardBody>
+        </Card>
+      )}
 
       {m.agenda ? (
         <Card>

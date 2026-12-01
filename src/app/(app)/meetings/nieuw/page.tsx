@@ -25,6 +25,7 @@ export default async function NieuwMeetingverslagPage({
           action={createMeeting}
           cancelHref={company ? `/klanten/${company.id}` : "/meetings"}
           submitLabel="Verslag opslaan"
+          autosave
           defaults={{ companyId: company?.id ?? "", dealId: dealId ?? "", form: "ONLINE", location: "" }}
         />
       )}

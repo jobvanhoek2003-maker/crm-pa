@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
@@ -19,7 +19,23 @@ import {
 import { toDateStr } from "@/lib/dates";
 import { durationMinutes, formatDuration } from "@/lib/meetings";
 import type { FormCompany } from "@/lib/options";
+import { saveMeetingDraft } from "@/actions/meetings";
 import type { FormState } from "@/lib/validators";
+
+const BACKUP_KEY = "crm-meeting-draft-new";
+const AUTOSAVE_MS = 2500;
+
+function subscribeStorage(cb: () => void) {
+  window.addEventListener("storage", cb);
+  return () => window.removeEventListener("storage", cb);
+}
+function readBackup(): string | null {
+  try {
+    return localStorage.getItem(BACKUP_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export type ActionItemDefault = {
   id?: string;
@@ -56,9 +72,12 @@ type Props = {
   cancelHref: string;
   submitLabel: string;
   defaults?: MeetingDefaults;
+  // Alleen voor nieuwe verslagen en bestaande concepten; draftId is het al opgeslagen concept.
+  autosave?: boolean;
+  draftId?: string;
 };
 
-export function MeetingForm({ companies, action, cancelHref, submitLabel, defaults }: Props) {
+export function MeetingForm({ companies, action, cancelHref, submitLabel, defaults, autosave = false, draftId: initialDraftId }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const e = state.errors ?? {};
 
@@ -81,6 +100,95 @@ export function MeetingForm({ companies, action, cancelHref, submitLabel, defaul
   const [decisions, setDecisions] = useState(defaults?.decisions ?? "");
   const [nextMeetingDate, setNextMeetingDate] = useState(defaults?.nextMeetingDate ?? "");
   const [items, setItems] = useState<ActionItemDefault[]>(defaults?.actionItems ?? []);
+
+  const values = { title, date, startTime, endTime, form, platform, meetingUrl, location, companyId, departmentId, dealId, attendeeIds, externalAttendees, agenda, notes, decisions, nextMeetingDate, items };
+  const snapshot = JSON.stringify(values);
+  const [initialSnapshot] = useState(snapshot);
+  const [draftId, setDraftId] = useState(initialDraftId ?? "");
+  const [status, setStatus] = useState("");
+  const [bannerGone, setBannerGone] = useState(false);
+  const saving = useRef(false);
+  const draftRef = useRef(initialDraftId ?? "");
+  const backup = useSyncExternalStore(subscribeStorage, readBackup, () => null);
+
+  // Slaat na een korte pauze automatisch een concept op (zodra er een klant gekozen is);
+  // tot dan staat een kopie in de browser als vangnet.
+  useEffect(() => {
+    if (!autosave || snapshot === initialSnapshot) return;
+    if (!draftRef.current) {
+      try {
+        localStorage.setItem(BACKUP_KEY, snapshot);
+      } catch {}
+    }
+    if (!companyId) return;
+
+    const v = JSON.parse(snapshot) as typeof values;
+    const run = async () => {
+      if (saving.current) {
+        timer = setTimeout(run, 1000);
+        return;
+      }
+      saving.current = true;
+      setStatus("Concept opslaan…");
+      try {
+        const fd = new FormData();
+        for (const k of ["title", "date", "startTime", "endTime", "form", "platform", "meetingUrl", "location", "companyId", "departmentId", "dealId", "externalAttendees", "agenda", "notes", "decisions", "nextMeetingDate"] as const) {
+          fd.append(k, String(v[k] ?? ""));
+        }
+        v.attendeeIds.forEach((id) => fd.append("attendeeIds", id));
+        fd.append("actionItems", JSON.stringify(v.items));
+        const res = await saveMeetingDraft(draftRef.current || null, fd);
+        if (res.id) {
+          draftRef.current = res.id;
+          setDraftId(res.id);
+          try {
+            localStorage.removeItem(BACKUP_KEY);
+          } catch {}
+          setStatus(`Concept opgeslagen om ${new Date().toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}`);
+        } else {
+          setStatus(res.error ?? "Concept opslaan mislukt");
+        }
+      } catch {
+        setStatus("Concept opslaan mislukt (geen verbinding?)");
+      } finally {
+        saving.current = false;
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> = setTimeout(run, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [snapshot, initialSnapshot, autosave, companyId]);
+
+  function restoreBackup() {
+    try {
+      const b = JSON.parse(backup ?? "{}") as Partial<typeof values>;
+      if (b.title !== undefined) setTitle(b.title);
+      if (b.date) setDate(b.date);
+      if (b.startTime) setStartTime(b.startTime);
+      if (b.endTime) setEndTime(b.endTime);
+      if (b.form) setForm(b.form);
+      if (b.platform) setPlatform(b.platform);
+      setMeetingUrl(b.meetingUrl ?? "");
+      setLocation(b.location ?? "");
+      setCompanyId(b.companyId ?? "");
+      setDepartmentId(b.departmentId ?? "");
+      setDealId(b.dealId ?? "");
+      setAttendeeIds(b.attendeeIds ?? []);
+      setExternalAttendees(b.externalAttendees ?? "");
+      setAgenda(b.agenda ?? "");
+      setNotes(b.notes ?? "");
+      setDecisions(b.decisions ?? "");
+      setNextMeetingDate(b.nextMeetingDate ?? "");
+      setItems(b.items ?? []);
+    } catch {}
+    setBannerGone(true);
+  }
+
+  function discardBackup() {
+    try {
+      localStorage.removeItem(BACKUP_KEY);
+    } catch {}
+    setBannerGone(true);
+  }
 
   const company = companies.find((c) => c.id === companyId);
   const duration = durationMinutes(startTime, endTime);
@@ -113,7 +221,25 @@ export function MeetingForm({ companies, action, cancelHref, submitLabel, defaul
   const isOnsite = form === "ONSITE_CLIENT" || form === "ONSITE_OWN";
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form
+      action={formAction}
+      onSubmit={() => {
+        try {
+          localStorage.removeItem(BACKUP_KEY);
+        } catch {}
+      }}
+      className="space-y-6"
+    >
+      <input type="hidden" name="draftId" value={draftId} />
+      {autosave && backup && !bannerGone && snapshot === initialSnapshot ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <span>Er staat een niet-opgeslagen concept van een eerder, onderbroken verslag klaar.</span>
+          <span className="flex gap-2">
+            <Button type="button" size="sm" onClick={restoreBackup}>Herstellen</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={discardBackup}>Weggooien</Button>
+          </span>
+        </div>
+      ) : null}
       {state.message ? <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{state.message}</p> : null}
 
       <Card>
@@ -293,7 +419,8 @@ export function MeetingForm({ companies, action, cancelHref, submitLabel, defaul
         </CardBody>
       </Card>
 
-      <div className="flex items-center justify-end gap-2 pb-6">
+      <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-[color:var(--background)]/95 px-4 py-3 md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:pb-6">
+        {autosave ? <span className="mr-auto text-xs text-slate-500" aria-live="polite">{status || "Wordt automatisch als concept bewaard."}</span> : null}
         <Link href={cancelHref} className="inline-flex h-10 items-center rounded-md px-4 text-sm text-slate-700 hover:bg-slate-100">
           Annuleren
         </Link>

@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { resolveRate } from "@/lib/time";
-import { syncMeetingTasks } from "@/lib/meetingSync";
+import { MEETING_FORMS, MEETING_PLATFORMS, ASSIGNEES } from "@/lib/labels";
+import { toMinutes } from "@/lib/meetings";
+import { persistMeeting } from "@/lib/meetingPersist";
 import { meetingSchema, timeEntrySchema, type FormState, zodErrorsToFormErrors } from "@/lib/validators";
 
 type Parsed = ReturnType<typeof meetingSchema.parse>;
@@ -42,26 +44,6 @@ async function checkRelations(d: Parsed): Promise<Record<string, string> | null>
   return null;
 }
 
-function meetingData(d: Parsed) {
-  return {
-    title: d.title,
-    date: d.date,
-    startTime: d.startTime,
-    endTime: d.endTime,
-    form: d.form,
-    platform: d.form === "ONLINE" ? (d.platform ?? null) : null,
-    meetingUrl: d.form === "ONLINE" ? (d.meetingUrl ?? null) : null,
-    location: d.form === "ONSITE_CLIENT" || d.form === "ONSITE_OWN" ? (d.location ?? null) : null,
-    companyId: d.companyId,
-    departmentId: d.departmentId ?? null,
-    dealId: d.dealId ?? null,
-    externalAttendees: d.externalAttendees ?? null,
-    agenda: d.agenda ?? null,
-    notes: d.notes ?? null,
-    decisions: d.decisions ?? null,
-    nextMeetingDate: d.nextMeetingDate ?? null,
-  };
-}
 
 function refresh(companyId: string, dealId?: string | null, id?: string) {
   revalidatePath("/meetings");
@@ -78,28 +60,13 @@ export async function createMeeting(_prev: FormState, formData: FormData): Promi
   const bad = await checkRelations(d);
   if (bad) return { errors: bad };
 
-  const meeting = await prisma.$transaction(async (tx) => {
-    const created = await tx.meeting.create({
-      data: {
-        ...meetingData(d),
-        attendees: { connect: d.attendeeIds.map((id) => ({ id })) },
-        actionItems: {
-          create: d.actionItems.map((a, i) => ({
-            description: a.description,
-            assignee: a.assignee,
-            contactId: a.assignee === "CONTACT" ? (a.contactId ?? null) : null,
-            deadline: a.deadline ?? null,
-            position: i,
-          })),
-        },
-      },
-    });
-    await syncMeetingTasks(tx, created.id);
-    return created;
-  });
+  // Is er al een automatisch opgeslagen concept, maak dat dan definitief i.p.v. een tweede verslag.
+  const draftId = String(formData.get("draftId") ?? "");
+  const draft = draftId ? await prisma.meeting.findFirst({ where: { id: draftId, isDraft: true }, select: { id: true } }) : null;
+  const id = await persistMeeting(draft?.id ?? null, d);
   revalidatePath("/taken");
-  refresh(d.companyId, d.dealId, meeting.id);
-  redirect(`/meetings/${meeting.id}?nieuw=1`);
+  refresh(d.companyId, d.dealId, id);
+  redirect(`/meetings/${id}?nieuw=1`);
 }
 
 export async function updateMeeting(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -109,38 +76,13 @@ export async function updateMeeting(id: string, _prev: FormState, formData: Form
   const bad = await checkRelations(d);
   if (bad) return { errors: bad };
 
-  const existing = await prisma.meeting.findUnique({ where: { id }, include: { actionItems: true } });
+  const existing = await prisma.meeting.findUnique({ where: { id }, select: { companyId: true, dealId: true, isDraft: true } });
   if (!existing) return { message: "Dit verslag bestaat niet meer." };
-
-  await prisma.$transaction(async (tx) => {
-    await tx.meeting.update({
-      where: { id },
-      data: { ...meetingData(d), attendees: { set: d.attendeeIds.map((cid) => ({ id: cid })) } },
-    });
-    // actiepunten afstemmen: bestaande (met id) bijwerken, nieuwe toevoegen, verwijderde weghalen
-    const keep = new Set(d.actionItems.map((a) => a.id).filter((x): x is string => !!x));
-    const mine = new Set(existing.actionItems.map((a) => a.id));
-    const removed = existing.actionItems.filter((a) => !keep.has(a.id));
-    const removedTaskIds = removed.map((a) => a.taskId).filter((x): x is string => !!x);
-    await tx.meetingActionItem.deleteMany({ where: { meetingId: id, id: { notIn: [...keep] } } });
-    if (removedTaskIds.length) await tx.task.deleteMany({ where: { id: { in: removedTaskIds } } });
-    for (const [i, a] of d.actionItems.entries()) {
-      const data = {
-        description: a.description,
-        assignee: a.assignee,
-        contactId: a.assignee === "CONTACT" ? (a.contactId ?? null) : null,
-        deadline: a.deadline ?? null,
-        position: i,
-      };
-      if (a.id && mine.has(a.id)) await tx.meetingActionItem.update({ where: { id: a.id }, data });
-      else await tx.meetingActionItem.create({ data: { ...data, meetingId: id } });
-    }
-    await syncMeetingTasks(tx, id);
-  });
+  await persistMeeting(id, d);
   revalidatePath("/taken");
   refresh(d.companyId, d.dealId, id);
   if (existing.companyId !== d.companyId) refresh(existing.companyId, existing.dealId);
-  redirect(`/meetings/${id}`);
+  redirect(existing.isDraft ? `/meetings/${id}?nieuw=1` : `/meetings/${id}`);
 }
 
 export async function deleteMeeting(formData: FormData): Promise<void> {
@@ -180,4 +122,81 @@ export async function registerMeetingHours(meetingId: string, _prev: FormState, 
   revalidatePath("/trajecten");
   refresh(meeting.companyId, meeting.dealId, meetingId);
   return { message: "ok" };
+}
+
+// Automatisch concept: mild valideren (alleen een klant is verplicht) en alleen concepten overschrijven.
+export async function saveMeetingDraft(draftId: string | null, formData: FormData): Promise<{ id?: string; error?: string }> {
+  const raw = readForm(formData);
+  const str = (k: string) => String(raw[k] ?? "").trim();
+  const companyId = str("companyId");
+  if (!companyId) return { error: "Kies eerst een klant." };
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true } });
+  if (!company) return { error: "Klant niet gevonden." };
+
+  const parseDate = (v: string): Date | null => {
+    if (!v) return null;
+    const dt = new Date(v);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  };
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const a = toMinutes(str("startTime"));
+  const b = toMinutes(str("endTime"));
+  const timesOk = a != null && b != null && b > a;
+  const form = (MEETING_FORMS as readonly string[]).includes(str("form")) ? str("form") : "ONLINE";
+  const platform = (MEETING_PLATFORMS as readonly string[]).includes(str("platform")) ? str("platform") : null;
+  const url = /^https?:\/\/\S+$/i.test(str("meetingUrl")) ? str("meetingUrl") : null;
+
+  const [department, deal, contacts] = await Promise.all([
+    str("departmentId") ? prisma.department.findFirst({ where: { id: str("departmentId"), companyId }, select: { id: true } }) : null,
+    str("dealId") ? prisma.deal.findFirst({ where: { id: str("dealId"), companyId }, select: { id: true } }) : null,
+    prisma.contact.findMany({ where: { companyId }, select: { id: true } }),
+  ]);
+  const ok = new Set(contacts.map((c) => c.id));
+  const attendeeIds = (raw.attendeeIds as string[]).filter((x) => ok.has(x));
+  const items = (raw.actionItems as { description: string; assignee?: string; contactId?: string; deadline?: string }[]).map((it, i) => {
+    const assignee = (ASSIGNEES as readonly string[]).includes(it.assignee ?? "") ? (it.assignee as string) : "ME";
+    return {
+      description: it.description.trim(),
+      assignee,
+      contactId: assignee === "CONTACT" && it.contactId && ok.has(it.contactId) ? it.contactId : null,
+      deadline: parseDate(String(it.deadline ?? "")),
+      position: i,
+    };
+  });
+  const isOnsite = form === "ONSITE_CLIENT" || form === "ONSITE_OWN";
+  const data = {
+    title: str("title") || "Naamloos concept",
+    date: parseDate(str("date")) ?? today,
+    startTime: timesOk ? str("startTime") : "09:00",
+    endTime: timesOk ? str("endTime") : "10:00",
+    form,
+    platform: form === "ONLINE" ? platform : null,
+    meetingUrl: form === "ONLINE" ? url : null,
+    location: isOnsite ? str("location") || null : null,
+    companyId,
+    departmentId: department?.id ?? null,
+    dealId: deal?.id ?? null,
+    externalAttendees: str("externalAttendees") || null,
+    agenda: str("agenda") || null,
+    notes: str("notes") || null,
+    decisions: str("decisions") || null,
+    nextMeetingDate: parseDate(str("nextMeetingDate")),
+    isDraft: true,
+  };
+
+  if (!draftId) {
+    const created = await prisma.meeting.create({
+      data: { ...data, attendees: { connect: attendeeIds.map((id) => ({ id })) }, actionItems: { create: items } },
+    });
+    return { id: created.id };
+  }
+  const existing = await prisma.meeting.findFirst({ where: { id: draftId, isDraft: true }, select: { id: true } });
+  if (!existing) return { error: "Dit concept bestaat niet meer of is al opgeslagen." };
+  await prisma.$transaction(async (tx) => {
+    await tx.meeting.update({ where: { id: draftId }, data: { ...data, attendees: { set: attendeeIds.map((id) => ({ id })) } } });
+    await tx.meetingActionItem.deleteMany({ where: { meetingId: draftId } });
+    if (items.length) await tx.meetingActionItem.createMany({ data: items.map((it) => ({ ...it, meetingId: draftId })) });
+  });
+  return { id: draftId };
 }
